@@ -1,0 +1,96 @@
+name: S18 - Docker y PostgreSQL
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  docker-smoke:
+    name: Contenedor, persistencia y evidencia visual
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Construir imagen de producción
+        run: docker build -f Dockerfile.vercel -t planner-s18:ci .
+      - name: Preparar base temporal y arrancar contenedor
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          db_password="$(openssl rand -hex 24)"
+          admin_password="$(openssl rand -hex 24)"
+          echo "::add-mask::$db_password"
+          echo "::add-mask::$admin_password"
+          docker network create planner-s18
+          docker volume create planner-s18-db
+          docker run -d --name planner-db --network planner-s18 \
+            -e POSTGRES_DB=planner -e POSTGRES_USER=planner \
+            -e POSTGRES_PASSWORD="$db_password" \
+            -v planner-s18-db:/var/lib/postgresql/data postgres:16-alpine
+          for i in {1..60}; do
+            if docker exec planner-db pg_isready -U planner -d planner >/dev/null; then break; fi
+            sleep 2
+          done
+          docker exec planner-db pg_isready -U planner -d planner
+          docker run -d --name planner-app --network planner-s18 \
+            -p 127.0.0.1:8080:8080 \
+            -e PLANNER_DATABASE_URL=jdbc:postgresql://planner-db:5432/planner \
+            -e PLANNER_DATABASE_USERNAME=planner -e PLANNER_DATABASE_PASSWORD="$db_password" \
+            -e PLANNER_ADMIN_USERNAME=admin-ci -e PLANNER_ADMIN_PASSWORD="$admin_password" \
+            -e 'PLANNER_SCHOOL_NAME=Escuela sintetica S18' planner-s18:ci
+      - name: Verificar HTTP, esquema y persistencia tras reinicio
+        shell: bash
+        run: |
+          set -euo pipefail
+          wait_http() {
+            for i in {1..90}; do
+              if curl -fsS http://127.0.0.1:8080/ -o /tmp/planner-s18.html; then return 0; fi
+              sleep 2
+            done
+            echo "La aplicación no respondió a tiempo."
+            return 1
+          }
+          wait_http
+          # La respuesta HTTP puede preceder al bootstrap; esperar la fila de prueba.
+          for i in {1..60}; do
+            before="$(docker exec planner-db psql -U planner -d planner -Atc "select count(*) from schools where name='Escuela sintetica S18'")"
+            if test "$before" = 1; then break; fi
+            sleep 2
+          done
+          test "$before" = 1
+          docker restart planner-app >/dev/null
+          wait_http
+          after="$(docker exec planner-db psql -U planner -d planner -Atc "select count(*) from schools where name='Escuela sintetica S18'")"
+          test "$after" = 1
+          {
+            echo "Commit: $GITHUB_SHA"
+            echo "HTTP: respuesta satisfactoria antes y después del reinicio"
+            echo "PostgreSQL: escuela sintética antes=$before después=$after"
+            docker image ls planner-s18:ci
+            docker ps --filter name=planner-app --filter name=planner-db
+          } | tee evidence/PE_Docker_PostgreSQL.txt
+      - name: Capturar pantalla real de la aplicación en Chromium
+        shell: bash
+        run: |
+          set -euo pipefail
+          npx --yes playwright@1.56.1 install --with-deps chromium
+          npx --yes playwright@1.56.1 screenshot --browser chromium --viewport-size "1440,900" --wait-for-timeout 4000 http://127.0.0.1:8080/ evidence/PE_Contenedor_Pantalla.png
+          test -s evidence/PE_Contenedor_Pantalla.png
+      - name: Guardar evidencias del entorno de prueba
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: PE_S18_Docker_PostgreSQL
+          path: evidence/
+          if-no-files-found: warn
+          retention-days: 90
+      - name: Eliminar entorno temporal
+        if: always()
+        run: |
+          docker rm -f planner-app planner-db || true
+          docker volume rm planner-s18-db || true
+          docker network rm planner-s18 || true
