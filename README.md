@@ -1,6 +1,19 @@
 # Planificador escolar compartido
 
-React / TypeScript ofrece un espacio de trabajo docente en español con un calendario adaptable de fechas exactas, edición según la titularidad y confirmación explícita de importaciones. Java 21 / Spring Boot proporciona persistencia autenticada para una escuela compartida, importaciones acumulativas de datos heredados y exportaciones mensuales reales en XLSX/PDF. No se ha realizado ningún despliegue en la nube.
+React / TypeScript ofrece un espacio de trabajo docente en español con un calendario adaptable de fechas exactas, edición según la titularidad y confirmación explícita de importaciones. Java 21 / Spring Boot proporciona persistencia autenticada para una escuela compartida, importaciones acumulativas de datos heredados y exportaciones mensuales reales en XLSX/PDF. El proyecto cuenta con un despliegue de producción registrado en Vercel; véase la verificación de la semana 18 más abajo.
+
+## Proyecto final — despliegue y plataformas de soporte (semana 18)
+
+El PR [#18](https://github.com/BGV14/planificador-escolar/pull/18) sincronizó el código de producción con GitHub e incorporó `Dockerfile.vercel` y `vercel.json` (framework `container`). El despliegue de producción del 19 de noviembre de 2026, asociado al commit [3b43909](https://github.com/BGV14/planificador-escolar/commit/3b43909511a44d4153547ebf057cb824f11763db), figura como READY en [Vercel](https://vercel.com/bgv-14-team-s/planificador-escolar/AzBmDzynJ1BGRWgQzC1zicDj4pWV). Los registros de construcción muestran Buildah y la construcción de una imagen linux/amd64 a partir de las etapas del Dockerfile.
+
+- CI: GitHub Actions valida Maven/Java 21 y Node 20/Vitest/Prettier/Vite. La ejecución del commit 395a213 del PR #18 terminó con éxito.
+- CD: la integración Git de Vercel genera despliegues al actualizar la rama de producción. No se ha acreditado una dependencia obligatoria de Vercel respecto de GitHub Actions; los jobs históricos de Docker y Render permanecen comentados.
+- Contenedor: Node 22 construye React, Maven y Java 21 empaquetan Spring Boot con los recursos del frontend, y Java 21 ejecuta el JAR como usuario no privilegiado. La variante de Vercel expone el puerto 8080.
+- Portabilidad: el Dockerfile permite reconstruir la imagen sin instalar Maven o Node en el host. La prueba de ejecución en otro entorno aún debe registrarse; producción requiere PostgreSQL y configuración segura.
+- Escalabilidad: las sesiones JDBC y la base de datos externa permiten plantear varias instancias compartiendo persistencia. No se han acreditado pruebas de carga ni escalado efectivo.
+- Validación pendiente: acceso HTTP/HTTPS y login, persistencia de datos de prueba y captura visual del despliegue. READY no sustituye estas pruebas.
+
+Documentación adicional: [verificación de CI/CD con Vercel](docs/verificacion-cicd-vercel-20261119.md). No se incluyen credenciales, datos escolares ni sesiones en evidencias públicas.
 
 ## Ejecución local
 
@@ -13,9 +26,9 @@ La interfaz utiliza Tailwind CSS 4 y componentes básicos Button/Input/Card/Dial
 
 Producción es el perfil predeterminado y requiere `PLANNER_DATABASE_URL` (una URL JDBC de PostgreSQL), `PLANNER_DATABASE_USERNAME` y `PLANNER_DATABASE_PASSWORD`. Nunca recurre a H2 como alternativa. Antes de un despliegue público, utilice HTTPS, un proxy inverso del mismo origen, acceso privado a la base de datos, copias de seguridad, gestión de secretos y límites de frecuencia para los inicios de sesión y las solicitudes. Las sesiones de acceso almacenadas mediante JDBC sobreviven a los reinicios y admiten varias instancias que comparten la misma base de datos. La cookie de sesión es HttpOnly, SameSite=Strict y Secure en producción. No se habilita ningún comodín de CORS. El desarrollo local con React debe redirigir `/api` mediante un proxy al puerto 8080 en lugar de utilizar cookies entre orígenes distintos.
 
-## Preparación del despliegue en Render
+## Preparación histórica del despliegue en Render (alternativa no activada)
 
-Los archivos de despliegue están preparados localmente; **no constituyen evidencia de un despliegue exitoso en la nube ni de que el sistema esté listo para producción**. El Blueprint crea un servicio web Docker gratuito y ninguna base de datos. No despliegue hasta disponer de un servicio PostgreSQL duradero, autorizado explícitamente, y de sus credenciales.
+Los archivos de Render corresponden a una alternativa preparada anteriormente; **no constituyen evidencia de un despliegue exitoso en Render ni de que el sistema esté listo para producción**. El Blueprint crea un servicio web Docker gratuito y ninguna base de datos. No despliegue hasta disponer de un servicio PostgreSQL duradero, autorizado explícitamente, y de sus credenciales.
 
 1. Publique únicamente el código fuente de la aplicación, la configuración de compilación y las pruebas automatizadas sintéticas en el repositorio privado autorizado. Nunca cargue `sources/` sincronizados, bases de datos locales de `.tools/`, exportaciones, credenciales, `node_modules`, `dist` ni registros del flujo de trabajo local. `.gitignore` los excluye y `.dockerignore` permite únicamente las entradas necesarias para construir la imagen.
 2. Seleccione el repositorio en Render utilizando la sesión de cuenta autorizada. Mantenga el servicio en el plan de instancia Free. `render.yaml` desactiva los despliegues automáticos; los despliegues posteriores siguen siendo decisiones explícitas.
@@ -155,4 +168,4 @@ Los conteos describen los **campos entrantes**, no un plan de reemplazo: `incomi
 
 ## Próximo paso
 
-Seleccione y autorice PostgreSQL duradero; luego verifique el despliegue HTTPS/proxy, los límites de frecuencia y las operaciones de copia de seguridad/restauración en el entorno autorizado. Las pruebas de integración con H2, una compilación de la interfaz y la configuración de despliegue no demuestran que el sistema esté listo para producción. No se realizó ninguna migración de copias de seguridad de docentes reales.
+Verifique la persistencia de PostgreSQL del despliegue de Vercel, HTTPS/proxy, los límites de frecuencia y las operaciones de copia de seguridad/restauración en el entorno autorizado. Las pruebas de integración con H2, una compilación de la interfaz y la configuración de despliegue no demuestran que el sistema esté listo para producción. No se realizó ninguna migración de copias de seguridad de docentes reales.
