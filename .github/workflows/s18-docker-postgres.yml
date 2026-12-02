@@ -73,12 +73,41 @@ jobs:
             docker image ls planner-s18:ci
             docker ps --filter name=planner-app --filter name=planner-db
           } | tee evidence/PE_Docker_PostgreSQL.txt
+      - name: Verificar dos instancias con PostgreSQL compartido
+        shell: bash
+        run: |
+          set -euo pipefail
+          db_password="$(docker exec planner-db printenv POSTGRES_PASSWORD)"
+          echo "::add-mask::$db_password"
+          docker run -d --name planner-app-2 --network planner-s18 \
+            -p 127.0.0.1:8081:8080 \
+            -e PLANNER_DATABASE_URL=jdbc:postgresql://planner-db:5432/planner \
+            -e PLANNER_DATABASE_USERNAME=planner -e PLANNER_DATABASE_PASSWORD="$db_password" \
+            planner-s18:ci
+          for i in {1..90}; do
+            if curl -fsS http://127.0.0.1:8081/ -o /dev/null; then break; fi
+            sleep 2
+          done
+          curl -fsS http://127.0.0.1:8081/ -o /dev/null
+          curl -fsS http://127.0.0.1:8080/ -o /dev/null
+          {
+            echo "Commit: $GITHUB_SHA"
+            echo "Instancias 1 y 2: HTTP exitoso"
+            docker ps --filter name=planner-app --filter name=planner-db
+            docker stop planner-app >/dev/null
+            curl -fsS http://127.0.0.1:8081/ -o /dev/null
+            echo "Instancia 2: HTTP exitoso después de detener instancia 1"
+            count="$(docker exec planner-db psql -U planner -d planner -Atc "select count(*) from schools where name='Escuela sintetica S18'")"
+            test "$count" = 1
+            echo "PostgreSQL compartido: registro sintético conservado ($count)"
+            echo "Alcance: disponibilidad básica de dos instancias; no prueba de carga ni autoescalado."
+          } | tee evidence/PE_Dos_Instancias.txt
       - name: Capturar pantalla real de la aplicación en Chromium
         shell: bash
         run: |
           set -euo pipefail
           npx --yes playwright@1.56.1 install --with-deps chromium
-          npx --yes playwright@1.56.1 screenshot --browser chromium --viewport-size "1440,900" --wait-for-timeout 4000 http://127.0.0.1:8080/ evidence/PE_Contenedor_Pantalla.png
+          npx --yes playwright@1.56.1 screenshot --browser chromium --viewport-size "1440,900" --wait-for-timeout 4000 http://127.0.0.1:8081/ evidence/PE_Contenedor_Pantalla.png
           test -s evidence/PE_Contenedor_Pantalla.png
       - name: Guardar evidencias del entorno de prueba
         if: always()
@@ -91,6 +120,6 @@ jobs:
       - name: Eliminar entorno temporal
         if: always()
         run: |
-          docker rm -f planner-app planner-db || true
+          docker rm -f planner-app planner-app-2 planner-db || true
           docker volume rm planner-s18-db || true
           docker network rm planner-s18 || true
