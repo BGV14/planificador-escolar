@@ -26,11 +26,11 @@ permissions:
 jobs:
   # =========================================================================
   # BACKEND — Java 21 + Maven (Spring Boot 4.1.1)
-  # Ejecuta dependencias:go-offline, pruebas unitarias e integración.
+  # Ejecuta pruebas unitarias e integración con Maven del runner.
   # =========================================================================
   backend:
     name: Backend — Java 21 + Maven
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout del repositorio
         uses: actions/checkout@v4
@@ -42,17 +42,12 @@ jobs:
           distribution: "temurin"
           cache: maven
 
-      - name: Hacer mxnw ejecutable
-        working-directory: backend
-        run: chmod +x ./mvnw
-
-      - name: Pre-cargar dependencias de Maven (acelera el build)
-        working-directory: backend
-        run: ./mvnw -B -ntp dependency:go-offline
+      - name: Verificar Maven disponible en el runner
+        run: mvn --version
 
       - name: Ejecutar pruebas de backend
         working-directory: backend
-        run: ./mvnw -B -ntp verify
+        run: mvn -B -ntp verify
 
   # =========================================================================
   # FRONTEND — Node 20 + npm (React 19 + Vite)
@@ -60,7 +55,7 @@ jobs:
   # =========================================================================
   frontend:
     name: Frontend — Node 20 + Vitest
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout del repositorio
         uses: actions/checkout@v4
@@ -95,7 +90,7 @@ jobs:
   # # =========================================================================
   # docker:
   #   name: Docker — Build de imagen
-  #   runs-on: ubuntu-latest
+  #   runs-on: ubuntu-24.04
   #   needs: [backend, frontend]
   #   steps:
   #     - name: Checkout
@@ -115,7 +110,7 @@ jobs:
   # # =========================================================================
   # deploy:
   #   name: Deploy — Render
-  #   runs-on: ubuntu-latest
+  #   runs-on: ubuntu-24.04
   #   needs: docker
   #   environment: production
   #   steps:
